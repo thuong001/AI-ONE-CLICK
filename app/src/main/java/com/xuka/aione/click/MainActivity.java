@@ -4,13 +4,14 @@ package com.xuka.aione.click;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
-import android.graphics.Color;
-import android.view.Gravity;
-import android.widget.*;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.widget.*;
+import android.view.ViewGroup;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,22 +22,23 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private TextView status;
-    private TextView selectedApps;
+    private TextView appList;
+    private Button master;
+    private boolean active = false;
 
-    private static final String PREFS = "AI_ONE_CLICK";
     private static final String KEY_APPS = "selected_apps";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        prefs = getSharedPreferences("AI_ONE_CLICK", MODE_PRIVATE);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setGravity(Gravity.CENTER);
-        layout.setPadding(24, 24, 24, 24);
-        layout.setBackgroundColor(Color.WHITE);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(24, 30, 24, 30);
+        root.setBackgroundColor(Color.WHITE);
 
         TextView title = new TextView(this);
         title.setText("AI ONE CLICK");
@@ -44,65 +46,67 @@ public class MainActivity extends Activity {
         title.setTextColor(Color.BLUE);
         title.setGravity(Gravity.CENTER);
 
-        Button stop = new Button(this);
-        stop.setText("TẮT TẤT CẢ");
+        master = new Button(this);
+        master.setText("●");
+        master.setTextSize(48);
+        master.setTextColor(Color.WHITE);
+        master.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(
+                Color.rgb(210, 40, 40)));
 
-        Button add = new Button(this);
-        add.setText("+ THÊM ỨNG DỤNG");
+        LinearLayout.LayoutParams circleParams =
+            new LinearLayout.LayoutParams(230, 230);
+        circleParams.gravity = Gravity.CENTER;
+        circleParams.setMargins(0, 35, 0, 20);
+        master.setLayoutParams(circleParams);
+        master.setBackground(
+            getDrawable(android.R.drawable.btn_default));
+        master.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(
+                Color.rgb(210, 40, 40)));
 
         status = new TextView(this);
         status.setTextSize(18);
         status.setTextColor(Color.BLACK);
         status.setGravity(Gravity.CENTER);
 
-        selectedApps = new TextView(this);
-        selectedApps.setTextSize(16);
-        selectedApps.setTextColor(Color.DKGRAY);
-        selectedApps.setPadding(8, 20, 8, 8);
+        Button add = new Button(this);
+        add.setText("+ THÊM ỨNG DỤNG");
 
-        layout.addView(title);
-        layout.addView(stop);
-        layout.addView(add);
-        layout.addView(status);
-        layout.addView(selectedApps);
+        appList = new TextView(this);
+        appList.setTextSize(15);
+        appList.setTextColor(Color.DKGRAY);
+        appList.setPadding(10, 20, 10, 10);
 
-        setContentView(layout);
+        root.addView(title);
+        root.addView(master);
+        root.addView(status);
+        root.addView(add);
+        root.addView(appList);
 
-        updateSelectedApps();
+        setContentView(root);
 
-        stop.setOnClickListener(v ->
-            status.setText("ĐANG CHỜ CẤU HÌNH TẮT ỨNG DỤNG")
-        );
+        updateList();
 
-        add.setOnClickListener(v -> showAppPicker());
+        master.setOnClickListener(v -> runCycle());
+
+        add.setOnClickListener(v -> showApps());
     }
 
-    private void showAppPicker() {
-
+    private void showApps() {
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
 
         PackageManager pm = getPackageManager();
-
         ArrayList<ResolveInfo> apps =
             new ArrayList<>(pm.queryIntentActivities(intent, 0));
 
-        apps.removeIf(app ->
-            app.activityInfo.packageName.equals(getPackageName())
-        );
+        apps.removeIf(a ->
+            a.activityInfo.packageName.equals(getPackageName()));
 
-        Collections.sort(apps, (a, b) ->
+        Collections.sort(apps, (a,b) ->
             a.loadLabel(pm).toString().compareToIgnoreCase(
-                b.loadLabel(pm).toString()
-            )
-        );
-
-        if (apps.isEmpty()) {
-            Toast.makeText(this,
-                "Không tìm thấy ứng dụng",
-                Toast.LENGTH_SHORT).show();
-            return;
-        }
+                b.loadLabel(pm).toString()));
 
         ArrayList<String> names = new ArrayList<>();
         ArrayList<String> packages = new ArrayList<>();
@@ -113,77 +117,89 @@ public class MainActivity extends Activity {
         boolean[] checked = new boolean[apps.size()];
 
         for (int i = 0; i < apps.size(); i++) {
-            ResolveInfo app = apps.get(i);
-
-            String packageName = app.activityInfo.packageName;
-            String appName = app.loadLabel(pm).toString();
-
-            names.add(appName);
-            packages.add(packageName);
-
-            checked[i] = saved.contains(packageName);
+            names.add(apps.get(i).loadLabel(pm).toString());
+            packages.add(apps.get(i).activityInfo.packageName);
+            checked[i] = saved.contains(packages.get(i));
         }
 
-        String[] items = names.toArray(new String[0]);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this)
             .setTitle("CHỌN ỨNG DỤNG")
-            .setMultiChoiceItems(items, checked,
-                (d, which, isChecked) -> {
-                    checked[which] = isChecked;
-                })
-            .setPositiveButton("LƯU", (d, which) -> {
-
-                Set<String> selected = new HashSet<>();
-
-                for (int i = 0; i < checked.length; i++) {
-                    if (checked[i]) {
-                        selected.add(packages.get(i));
-                    }
+            .setMultiChoiceItems(
+                names.toArray(new String[0]),
+                checked,
+                (d, which, value) -> checked[which] = value)
+            .setPositiveButton("LƯU", (d,w) -> {
+                Set<String> result = new HashSet<>();
+                for (int i=0; i<checked.length; i++) {
+                    if (checked[i]) result.add(packages.get(i));
                 }
-
-                prefs.edit()
-                    .putStringSet(KEY_APPS, selected)
-                    .apply();
-
-                updateSelectedApps();
-
-                status.setText("ĐÃ LƯU ỨNG DỤNG");
+                prefs.edit().putStringSet(KEY_APPS, result).apply();
+                updateList();
             })
             .setNegativeButton("HỦY", null)
-            .create();
-
-        dialog.show();
+            .show();
     }
 
-    private void updateSelectedApps() {
-
-        Set<String> selected = prefs.getStringSet(
+    private void updateList() {
+        Set<String> saved = prefs.getStringSet(
             KEY_APPS, new HashSet<>());
 
-        StringBuilder result = new StringBuilder();
-
-        result.append("ĐÃ THÊM: ")
-              .append(selected.size())
-              .append(" ỨNG DỤNG\n\n");
+        StringBuilder text = new StringBuilder();
+        text.append("ĐÃ CHỌN: ").append(saved.size())
+            .append(" ỨNG DỤNG\n");
 
         PackageManager pm = getPackageManager();
 
-        for (String packageName : selected) {
+        for (String p : saved) {
             try {
-                CharSequence name = pm.getApplicationLabel(
-                    pm.getApplicationInfo(packageName, 0));
-
-                result.append("• ")
-                      .append(name)
-                      .append("\n");
-
-            } catch (PackageManager.NameNotFoundException e) {
-                // Ứng dụng đã bị gỡ cài đặt.
-            }
+                text.append("• ").append(
+                    pm.getApplicationLabel(
+                        pm.getApplicationInfo(p, 0)))
+                    .append("\n");
+            } catch (Exception ignored) {}
         }
 
-        selectedApps.setText(result.toString());
+        appList.setText(text.toString());
         status.setText("SẴN SÀNG");
+    }
+
+    private void runCycle() {
+        Set<String> selected = prefs.getStringSet(
+            KEY_APPS, new HashSet<>());
+
+        if (selected.isEmpty()) {
+            status.setText("HÃY THÊM ỨNG DỤNG TRƯỚC");
+            return;
+        }
+
+        if (!isAccessibilityEnabled()) {
+            status.setText("HÃY BẬT QUYỀN TRỢ NĂNG");
+            startActivity(new Intent(
+                android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            return;
+        }
+
+        Intent service = new Intent(this, AIService.class);
+        service.setAction("START_CYCLE");
+        startService(service);
+
+        status.setText("ĐANG THỰC HIỆN...");
+    }
+
+    private boolean isAccessibilityEnabled() {
+        String enabled = android.provider.Settings.Secure.getString(
+            getContentResolver(),
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+
+        return enabled != null &&
+            enabled.contains(getPackageName() + "/");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (status != null && !isAccessibilityEnabled()) {
+            status.setText("CHƯA BẬT QUYỀN TRỢ NĂNG");
+        }
     }
 }
